@@ -138,12 +138,17 @@ def display_value(value: Any) -> str:
       若上游需要「元」展示，应由上游在 evidence.value 里给出元值）；
     - float：去掉尾零的十进制（1.50 → 1.5）；
     - None：空串——空串无法作为「包含」判定依据，调用方按规则 4 判失败。
+
+    -0.0 单列出来归零：`f"{-0.0:.10f}"` 会得到带负号的 "-0"，而业务上
+    零就是零，理由文本只会写 "0"；不归零会让零值证据全部被误删。
     """
     if value is None:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, float):
+        if value == 0:
+            return "0"
         text = f"{value:.10f}".rstrip("0").rstrip(".")
         return text if text else "0"
     return str(value)

@@ -33,29 +33,46 @@
   - 布尔 → 小写 `true`/`false`；
   - 整数 → 不带千分位分隔符的十进制（金额按「分」存整数，展示值即分数值；
     需要「元」展示时由上游在 `evidence.value` 里给出元值）；
-  - 浮点 → 去尾零十进制（`2.0 → 2`）；
-  - `None` → 空串，无法满足「文本包含」，按规则 4 判失败。
+  - 浮点 → 去尾零十进制（`2.0 → 2`，`-0.0 → 0`）；
+  - `None` 与空字符串 → 空串，无法满足「文本包含」，按规则 4 判失败。
 - 没有任何证据的理由无法核对，按 `field_path_missing` 删除。
+
+### 输入契约（写库边界）
+
+实体快照与证据来自上游 ORM 实体摊平，类型不保证是 JSON 原生形态。校验前的
+`process_match_batch` 统一做一次归一化（`to_jsonable`），避免 JSONB 序列化
+失败把整个批次回滚：
+
+| 输入 | 接受 | 入库形态 |
+|------|------|----------|
+| `candidate_id` | `str` 或 `uuid.UUID` | `str`（`snapshots` 用 str 或 UUID 作键都能命中） |
+| `evidence.updated_at` | `str`（ISO 或任意非空文本）、`datetime`、`date` | `str`（datetime/date 转 ISO） |
+| `evidence.value` | JSON 原生标量、`datetime`、`date`、`uuid.UUID`、`Decimal` | 标量原样；时间转 ISO；UUID 转 str；整数 `Decimal` 转 `int` |
+| 快照 dict | 同上，可嵌套 dict/list/tuple | 递归归一化后存 `snapshot_ref` |
+
+`run` 必须是同一 session 里的 `match_run` 行：已 `add` 未 `flush` 的会被就地
+flush（生成 UUID 主键），未加入 session 的抛 `ValueError`。
 
 ## 代码结构
 
 | 文件 | 职责 |
 |------|------|
 | `app/validator.py` | `validate_reasons` 纯函数：路径解析、相等判断、展示值、逐证据核对 |
-| `app/batch_pipeline.py` | `process_match_batch`：批次写库前管道（校验→写 match→写 discard_log） |
+| `app/batch_pipeline.py` | `process_match_batch`：批次写库前管道（校验→写 match→写 discard_log）+ 写库前的类型归一化 |
 | `app/models.py` | `match_run`（含 `discard_log` JSONB 字段）、`match` 模型 |
 | `alembic/versions/0001_match_tables.py` | 基础表迁移（独立验收环境用） |
 | `alembic/versions/0002_match_run_discard_log.py` | **match_run 丢弃日志字段迁移**（本单交付物） |
-| `tests/` | AC1/AC2/AC3 逐条对应测试 + 边界用例 + 迁移测试 + PG 集成测试 |
+| `tests/` | AC1/AC2/AC3 逐条对应测试 + 边界用例 + 输入形状 + 迁移测试 + PG 集成测试 |
 
 ## 运行与测试
 
 ```bash
 pip install sqlalchemy==2.1.9 alembic==1.20.1 pytest==9.2.0
-python -m pytest        # 默认 38 项，无需数据库
+python -m pytest        # 默认 49 passed、2 skipped（PG 用例无 TEST_PG_URL 时跳过），无需数据库
 ```
 
-PostgreSQL 集成测试（平台约定 PG16，本机验证用 PG17）：
+PostgreSQL 集成测试（平台约定 PG16，本机验证用 PG17）：另需 `psycopg2`
+（本机验证版本 2.9.13）：
 
 ```bash
 export TEST_PG_URL=postgresql+psycopg2://postgres:***@127.0.0.1:5433/postgres
@@ -91,4 +108,5 @@ DATABASE_URL=postgresql+psycopg2://... alembic upgrade head
 - AC2（无有效理由候选丢弃、不写 match 表）→ `tests/test_ac2_candidate_discarded_not_in_match_table.py`（4 项）
 - AC3（丢弃日志记录候选与原因）→ `tests/test_ac3_discard_log_records_candidate_and_reason.py`（4 项）
 - 边界（嵌套/列表路径、布尔/浮点/None、千分位、空快照、顺序保持、超长文本）→ `tests/test_edge_cases.py`（21 项）
+- 输入形状（datetime/UUID/Decimal、快照含时间字段、run 前置条件）→ `tests/test_input_shapes.py`（11 项）
 - 迁移链可执行 + 模型/迁移列一致 → `tests/test_migrations.py`（2 项）
