@@ -68,7 +68,7 @@ flush（生成 UUID 主键），未加入 session 的抛 `ValueError`。
 
 ```bash
 pip install sqlalchemy==2.1.9 alembic==1.20.1 pytest==9.2.0
-python -m pytest        # 默认 49 passed、2 skipped（PG 用例无 TEST_PG_URL 时跳过），无需数据库
+python -m pytest        # 默认 50 passed、2 skipped（PG 用例无 TEST_PG_URL 时跳过），无需数据库
 ```
 
 PostgreSQL 集成测试（平台约定 PG16，本机验证用 PG17）：另需 `psycopg2`
@@ -108,5 +108,5 @@ DATABASE_URL=postgresql+psycopg2://... alembic upgrade head
 - AC2（无有效理由候选丢弃、不写 match 表）→ `tests/test_ac2_candidate_discarded_not_in_match_table.py`（4 项）
 - AC3（丢弃日志记录候选与原因）→ `tests/test_ac3_discard_log_records_candidate_and_reason.py`（4 项）
 - 边界（嵌套/列表路径、布尔/浮点/None、千分位、空快照、顺序保持、超长文本）→ `tests/test_edge_cases.py`（21 项）
-- 输入形状（datetime/UUID/Decimal、快照含时间字段、run 前置条件）→ `tests/test_input_shapes.py`（11 项）
+- 输入形状（datetime/UUID/Decimal、快照含时间字段、run 前置条件）→ `tests/test_input_shapes.py`（12 项）
 - 迁移链可执行 + 模型/迁移列一致 → `tests/test_migrations.py`（2 项）

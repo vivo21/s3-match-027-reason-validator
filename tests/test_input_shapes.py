@@ -151,6 +151,22 @@ def test_decimal_value_persisted_as_int(session):
     assert isinstance(row.reasons[0]["evidences"][0]["value"], int)
 
 
+def test_decimal_fraction_keeps_precision(session):
+    """非整数 Decimal 不能转 float：0.1 转 float 会丢精度，落库应保留十进制写法。"""
+    rate = Decimal("0.1")
+    snapshot = {"company": {"share": rate}}
+    candidate = Match(
+        "cand-ratio",
+        reasons=[Reason(f"占比 {rate}", [Evidence("company.share", rate, "x")])],
+    )
+    run = _run(session)
+    process_match_batch(session, run, [candidate], {"cand-ratio": snapshot})
+    session.flush()
+
+    row = session.query(MatchRow).filter_by(candidate_id="cand-ratio").one()
+    assert row.reasons[0]["evidences"][0]["value"] == "0.1"
+
+
 def test_negative_zero_display_value():
     """-0.0 的展示值必须是 "0"：理由文本不会写带负号的零。"""
     assert display_value(-0.0) == "0"

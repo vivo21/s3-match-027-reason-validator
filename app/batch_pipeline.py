@@ -42,8 +42,9 @@ def to_jsonable(value):
     if isinstance(value, uuid.UUID):
         return str(value)
     if isinstance(value, Decimal):
-        # 金额按「分」存整数，Decimal("5200000.00") 落库应是 5200000 而非 5200000.0
-        return int(value) if value == value.to_integral_value() else float(value)
+        # 金额按「分」存整数，Decimal("5200000.00") 落库应是 5200000 而非 5200000.0；
+        # 非整数保留十进制字符串——转 float 会丢精度（0.1 会变成 0.1000000000000000055…）
+        return int(value) if value == value.to_integral_value() else str(value)
     if isinstance(value, dict):
         return {str(k): to_jsonable(v) for k, v in value.items()}
     if isinstance(value, (list, tuple, set)):
